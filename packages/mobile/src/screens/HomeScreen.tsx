@@ -9,8 +9,7 @@ import socket from '../socket'; // ✨ Global socket
 import { getAvatarColor } from '../utils/avatarUtils';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
+import { registerForPushNotificationsAsync } from '../utils/notifications';
 // ✨ NAYA LOGIC: Premium iOS jaisa bounciness wala Bottom Sheet (Type error fixed)
 const PremiumBottomSheet = ({ visible, onClose, children }: any) => {
   const translateY = useRef(new Animated.Value(500)).current;
@@ -87,28 +86,23 @@ export default function HomeScreen() {
   
   const navigation = useNavigation<any>();
 
-  const registerForPushNotificationsAsync = async (userId: any) => {
-    let token;
-    if (Device.isDevice) {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-      if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-      if (finalStatus !== 'granted') {
-        console.log('Failed to get push token for push notification!');
-        return;
-      }
-      token = (await Notifications.getExpoPushTokenAsync()).data;
+  const pushRegisteredRef = useRef(false);
+
+  const syncPushToken = async (userId: any) => {
+    if (pushRegisteredRef.current) return;
+    try {
+      const token = await registerForPushNotificationsAsync();
+      if (!token) return;
+
       console.log("🔥 Mera Push Token:", token);
       await fetch('https://pingup-backend-v25a.onrender.com/api/auth/save-push-token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: userId, pushToken: token }),
+        body: JSON.stringify({ userId: Number(userId), pushToken: token }),
       });
-    } else {
-      console.log('Must use physical device for Push Notifications');
+      pushRegisteredRef.current = true;
+    } catch (error) {
+      console.error('Push token save error:', error);
     }
   };
 
@@ -190,7 +184,7 @@ socket.on('userStatus', handleUserStatus);
           socket.connect(); 
           socket.emit('register', Number(myUserId)); // ✨ FIX: Hamesha Number bhejo
           console.log('Global Socket Connected for user:', myUserId);
-          registerForPushNotificationsAsync(myUserId);
+          syncPushToken(myUserId);
         }
       }
     } catch (error) {

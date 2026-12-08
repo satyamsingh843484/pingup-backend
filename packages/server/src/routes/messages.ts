@@ -2,6 +2,9 @@
 import { Router, Response } from 'express';
 import { authenticateToken } from '../middleware/auth';
 import prisma from '../lib/prisma';
+import { Expo } from 'expo-server-sdk';
+
+const expo = new Expo();
 
 const router = Router();
 
@@ -27,6 +30,29 @@ router.post('/send', authenticateToken, async (req: any, res: Response): Promise
       }
     });
     req.io.to(`user_${receiverId}`).emit('receiveMessage', message);
+    // ✨ NAYA: Receiver ko Push Notification bhejna
+    const receiver = await prisma.user.findUnique({
+      where: { id: parseInt(receiverId) },
+      select: { pushToken: true },
+    });
+
+    if (receiver?.pushToken && Expo.isExpoPushToken(receiver.pushToken)) {
+      const notificationBody = content?.trim()
+        ? content
+        : mediaType === 'image'
+          ? '📷 Sent a photo'
+          : 'Sent an attachment';
+
+      expo.sendPushNotificationsAsync([
+        {
+          to: receiver.pushToken,
+          sound: 'default',
+          title: req.user.username || 'PingUp',
+          body: notificationBody,
+          data: { senderId, username: req.user.username },
+        },
+      ]).catch((err) => console.error('Push notification error:', err));
+    }
 
     res.json({ success: true, message });
   } catch (error) {

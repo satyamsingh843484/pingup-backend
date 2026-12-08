@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "PingUp",
@@ -60,6 +59,7 @@
       "@react-native-firebase/auth",
       "expo-font",
       "@react-native-google-signin/google-signin",
+      "expo-notifications",
       [
         "expo-build-properties",
         {
